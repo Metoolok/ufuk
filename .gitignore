@@ -1,0 +1,13 @@
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.vscode/
+node_modules/
+runs/
+*.csv
+*.zip
+*.parquet
+*.tiff
+*.part
+*.pt
+guncelle.py

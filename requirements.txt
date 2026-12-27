@@ -1,0 +1,15 @@
+duckdb
+fastapi
+huggingface_hub
+numpy
+pillow
+polars
+pyproj
+pytest
+rasterio
+requests
+ruff
+scipy
+stonesoup
+ultralytics
+uvicorn[standard]
