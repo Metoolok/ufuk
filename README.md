@@ -6,6 +6,14 @@ UFUK ("horizon" in Turkish) is a maritime surveillance project. Ships broadcast 
 
 The system never calls a ship guilty. When it is not sure it says "uncertain", and the decision stays with a human.
 
+![Live map with 1,950 ships around Denmark](docs/live-map.png)
+
+*The live map replaying real AIS data from 10 February 2025. Arrows are moving ships, dots are stopped ones, orange marks a lost signal.*
+
+![A cargo ship whose signal was lost 19 minutes ago](docs/silent-ship.png)
+
+*A cargo ship lost its signal while sailing. After 19 minutes the filter puts it, with 95% probability, within 3.5 km of the estimated position. A lost signal can also be weak reception, so the system draws no conclusion from it alone.*
+
 The interface, console output and code comments are in Turkish.
 
 ## Roadmap
