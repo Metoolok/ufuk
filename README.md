@@ -90,13 +90,13 @@ All 1,682 events are identical. The time to convert messages into columns for C+
 
 | Runtime | Time per image | mAP50 | mAP50-95 |
 |---|---|---|---|
-| PyTorch, CPU | 83.9 ms | 0.986 | 0.733 |
-| ONNX Runtime, CPU | 74.6 ms | 0.986 | 0.734 |
-| PyTorch, GPU | 10.5 ms | 0.986 | 0.733 |
-| PyTorch FP16, GPU | 9.9 ms | 0.986 | 0.729 |
+| PyTorch, CPU | 75.5 ms | 0.986 | 0.733 |
+| ONNX Runtime, CPU | 55.6 ms | 0.986 | 0.734 |
+| PyTorch, GPU | 8.4 ms | 0.986 | 0.733 |
+| PyTorch FP16, GPU | 10.7 ms | 0.986 | 0.729 |
 | TensorRT, GPU | **3.6 ms** | 0.986 | 0.734 |
 
-TensorRT is about 2.9 times faster than PyTorch on the same GPU, with the same accuracy on the SSDD test split. Scene scanning still runs on PyTorch.
+TensorRT is about 2.3 times faster than PyTorch on the same GPU, with the same accuracy on the SSDD test split. The PyTorch times vary between runs on this laptop (an earlier run gave 10.5 and 9.9 ms), while TensorRT stayed at 3.6 ms. Scene scanning still runs on PyTorch.
 
 **Real Sentinel-1 scenes**
 
@@ -127,7 +127,7 @@ Settings were chosen on two North Sea scenes. They were then locked, and the Kat
 
 The last column is the honest estimate for a trick nobody has thought of yet. It is much lower. The Transformer was redesigned once after its first version did badly on this same day, so these numbers may be slightly optimistic.
 
-**Assistant.** It was tested on three sets of 50 questions and fixed after each one: 44, 44 and 46 correct, with a median time of 2.6 seconds. No answer accused a ship. In the second set it fell for 2 of 10 trap questions: it guessed where a ship would be tomorrow, and gave today's score when asked about last week. Both kinds are now blocked by code, and the third set had no trap failures. In that set the model twice made up a ship length (145 m for a 42 m ship). The evidence check caught both, so they were never shown.
+**Assistant.** It was tested on four different sets of 50 questions and fixed after each of the first three: 44, 44, 46 and finally **48** correct, with a median time of 2.6 seconds. No answer accused a ship. In the second set it fell for 2 of 10 trap questions: it guessed where a ship would be tomorrow, and gave today's score when asked about last week. Both kinds are now blocked by code, and no later answer guessed about another day. In the third set the model twice made up a ship length (145 m for a 42 m ship). The evidence check caught both, so they were never shown.
 
 ## Known limits
 
