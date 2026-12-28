@@ -6,9 +6,9 @@
 
 It never calls a ship guilty. When it is not sure it says "uncertain", and the decision stays with a human.
 
-![Live map with radar targets around Denmark](docs/radar-map.png)
+![UFUK demo: the live map, radar targets, a dark ship candidate, a risk score and the assistant](docs/demo.gif)
 
-*The live map replaying real AIS data from 10 February 2025. Arrows are moving ships, dots are stopped ones, orange marks a lost signal. Green squares are radar targets matched with AIS, grey circles are uncertain, and red diamonds are dark ship candidates.*
+*Real AIS and Sentinel-1 data from 10 February 2025, 48 seconds. Green squares are radar targets matched with AIS, grey circles are uncertain, red diamonds are dark ship candidates. The wait for the assistant's answer is cut. [Watch it as a video](docs/ufuk-demo.mp4).*
 
 ## Results
 
@@ -81,7 +81,7 @@ python -m ufuk.prepare 2025-02-10
 python -m ufuk.server 2025-02-10
 ```
 
-Then open `http://127.0.0.1:8000`. Run the tests with `pytest`.
+Then open `http://127.0.0.1:8000`. `http://127.0.0.1:8000/?demo` plays the tour above by itself. Run the tests with `pytest`.
 
 <details>
 <summary>Train the ship detectors and match a radar scene</summary>
