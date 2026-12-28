@@ -31,3 +31,22 @@ export function duration(seconds) {
   if (seconds < 60) return `${seconds} sn önce`;
   return `${Math.floor(seconds / 60)} dk önce`;
 }
+
+export const LEVELS = [
+  [60, "incele", "#c4001a"],
+  [30, "izle", "#a14300"],
+  [1, "düşük", "#4c6672"],
+];
+
+/** Geminin şu ana kadar gerçekleşen gerekçelerden puanı. Aynı türden yalnızca en ağırı sayılır. */
+export function riskAt(entry, now) {
+  const worst = new Map();
+  for (const reason of entry.reasons)
+    if (reason.t <= now && reason.weight > (worst.get(reason.kind)?.weight ?? 0))
+      worst.set(reason.kind, reason);
+  if (worst.size === 0) return null;
+  const reasons = [...worst.values()].sort((a, b) => b.weight - a.weight);
+  const points = Math.round(100 * (1 - reasons.reduce((left, r) => left * (1 - r.weight), 1)));
+  const [, level, color] = LEVELS.find(([least]) => points >= least) ?? LEVELS.at(-1);
+  return { mmsi: entry.mmsi, name: entry.name, points, level, color, reasons };
+}

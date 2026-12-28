@@ -66,8 +66,34 @@ def test_jump_and_return(world):
     lon = np.full(100, 5.0)
     lon[50] = 9.0
     events = world(ship(1, np.arange(100), 56.6, lon, 6))
-    assert events["kind"].to_list() == ["sıçrama"]
-    assert "2 kez" in events["reason"][0]
+    assert events["kind"].to_list() == ["hatalı mesaj"]
+    assert "2 sıçrama" in events["reason"][0]
+
+
+def test_long_wrong_position(world):
+    lon = np.full(200, 5.0)
+    lon[50:90] = 9.0
+    events = world(ship(1, np.arange(200), 56.6, lon, 6))
+    assert events.select("kind", "value").rows() == [("konum kayması", 30.0)]
+
+
+def test_short_shift_weighs_less(world):
+    lon = np.full(200, 5.0)
+    lon[50:90] = 5.2
+    (value,) = world(ship(1, np.arange(200), 56.6, lon, 6))["value"]
+    assert 6 < value < 9
+
+
+def test_ship_that_went_into_port_is_not_silent(world):
+    minutes = np.r_[np.arange(0, 300, 2), np.arange(900, 1000, 2)]
+    lon = np.where(minutes < 300, 7.0 + minutes * 0.003, 7.94)
+    assert world(ship(1, minutes, 56.6, lon, 6)).is_empty()
+
+
+def test_same_number_in_two_places(world):
+    lon = np.where(np.arange(200) % 2, 5.0, 9.0)
+    events = world(ship(1, np.arange(200), 56.6, lon, 6))
+    assert events["kind"].to_list() == ["çift konum"]
 
 
 def test_meeting_offshore(world):
@@ -91,6 +117,10 @@ def test_drifting_and_names(world):
 def test_runs_and_score():
     assert runs(np.array([1, 2, 3, 30, 31]), 5) == [(1, 3), (30, 31)]
     events = pl.DataFrame(
-        {"mmsi": [1, 1, 2], "kind": ["sıçrama", "çift isim", "çift isim"], "value": [500.0, 1, 1]}
+        {
+            "mmsi": [1, 1, 2],
+            "kind": ["konum kayması"] + ["çift isim"] * 2,
+            "value": [500.0, 1, 1],
+        }
     )
     assert [round(p) for p in score(events)["puan"]] == [76, 40]

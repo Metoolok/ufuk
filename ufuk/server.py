@@ -9,17 +9,27 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import duckdb
+import polars as pl
+import requests
 import uvicorn
 from fastapi import FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
-from ufuk.config import clean_parquet
+from ufuk.assistant import answer
+from ufuk.config import clean_parquet, risk_file
 from ufuk.live import Replay
 from ufuk.radar_layer import picture, radar_scenes
+from ufuk.records import Records
 from ufuk.track_day import load_messages
 
 WEB = Path(__file__).parent.parent / "web" / "dist"
 SPEEDS = (1, 10, 60)
+
+
+class Question(BaseModel):
+    text: str = Field(min_length=2, max_length=500)
+    mmsi: int | None = None
 
 
 def load_names(parquet):
@@ -119,6 +129,14 @@ def create_app(day, first_hour=12, last_hour=16):
             "trail": trail,
         }
 
+    @app.get("/api/risk")
+    def risk():
+        """Gerekçesi olan gemiler. O ana kadarki puanı harita, gerekçelerin saatinden hesaplar."""
+        if not risk_file(day).exists():
+            return []
+        ships = pl.read_parquet(risk_file(day)).select("mmsi", "name", "type", "reasons")
+        return [ship | {"reasons": json.loads(ship["reasons"])} for ship in ships.to_dicts()]
+
     @app.get("/api/radar")
     def radar():
         return radar_scenes(day)
@@ -129,6 +147,14 @@ def create_app(day, first_hour=12, last_hour=16):
         if image is None:
             raise HTTPException(404, "Radar görüntüsü bulunamadı.")
         return Response(image, media_type="image/png")
+
+    @app.post("/api/ask")
+    def ask(question: Question):
+        """Asistan, haritanın o anda gösterdiği saate kadarki kayıtları görür."""
+        try:
+            return answer(question.text, Records(day, replay.now), question.mmsi)
+        except requests.RequestException as error:
+            raise HTTPException(503, "Asistana ulaşılamıyor. Ollama açık mı?") from error
 
     if WEB.exists():
         app.mount("/", StaticFiles(directory=WEB, html=True))

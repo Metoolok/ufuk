@@ -12,6 +12,7 @@ import {
   distance,
   duration,
   number,
+  riskAt,
   visibleScenes,
 } from "./ships.js";
 import { useLive } from "./useLive.js";
@@ -37,7 +38,101 @@ function Legend({ ships }) {
   );
 }
 
-function ShipCard({ ship, info, onClose }) {
+function RiskReasons({ risk }) {
+  return (
+    <div className="why">
+      <p className="points">
+        <b style={{ color: risk.color }}>{risk.points}</b> risk puanı, {risk.level}
+      </p>
+      <ul>
+        {risk.reasons.map((reason) => (
+          <li key={reason.kind}>
+            <time>{clock(reason.t).slice(0, 5)}</time>
+            <span>{reason.text}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Assistant({ selected, onPick }) {
+  const [text, setText] = useState("");
+  const [asked, setAsked] = useState(null);
+  const [reply, setReply] = useState(null);
+
+  const ask = async (event) => {
+    event.preventDefault();
+    const question = text.trim();
+    if (question.length < 2 || (asked && !reply)) return;
+    setAsked(question);
+    setReply(null);
+    setText("");
+    try {
+      const response = await fetch("/api/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: question, mmsi: selected }),
+      });
+      const body = await response.json();
+      setReply(response.ok ? body : { text: body.detail, facts: [] });
+    } catch {
+      setReply({ text: "Sunucuya ulaşılamadı. Yeniden dene.", facts: [] });
+    }
+  };
+
+  return (
+    <section className="assistant">
+      <h2>Kayıtlara sor</h2>
+      <form onSubmit={ask}>
+        <input
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder={selected ? "Bu gemi neden listede?" : "En riskli gemi hangisi?"}
+          aria-label="Asistana soru"
+          maxLength={500}
+        />
+        <button>Sor</button>
+      </form>
+      <div aria-live="polite">
+        {asked && <p className="asked">{asked}</p>}
+        {asked && !reply && <p className="wait">Kayıtlara bakılıyor…</p>}
+        {reply && <p>{reply.text}</p>}
+      </div>
+      {reply?.facts.length > 0 && (
+        <ul>
+          {reply.facts.map((fact) => {
+            const mmsi = Number(fact.text.match(/\((\d{9})\)/)?.[1]);
+            return (
+              <li key={fact.no}>
+                <b>{fact.no}</b>
+                {mmsi ? <button onClick={() => onPick(mmsi)}>{fact.text}</button> : <span>{fact.text}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Risks({ risks, onPick }) {
+  if (risks.length === 0) return null;
+  return (
+    <section className="risks">
+      <h2>Önce bakılacak gemiler</h2>
+      {risks.slice(0, 6).map((risk) => (
+        <button key={risk.mmsi} onClick={() => onPick(risk.mmsi)}>
+          <b style={{ color: risk.color }}>{risk.points}</b>
+          <span>{risk.name ?? risk.mmsi}</span>
+          <small>{risk.reasons[0].text}</small>
+        </button>
+      ))}
+    </section>
+  );
+}
+
+function ShipCard({ ship, info, risk, onClose }) {
   const [mmsi, lon, lat, knots, course, radius, silence, status] = ship;
   return (
     <section className="card">
@@ -48,6 +143,7 @@ function ShipCard({ ship, info, onClose }) {
       <p className="status" style={{ color: COLORS[status] }}>
         {STATUS_TEXT[status]}
       </p>
+      {risk && <RiskReasons risk={risk} />}
       <dl>
         <dt>MMSI</dt>
         <dd>{mmsi}</dd>
@@ -165,6 +261,7 @@ export default function App() {
   const [focus, setFocus] = useState(null);
   const [scenes, setScenes] = useState([]);
   const [targetId, setTargetId] = useState(null);
+  const [entries, setEntries] = useState([]);
 
   const ships = frame?.ships ?? NO_SHIPS;
   const ship = useMemo(() => ships.find((s) => s[0] === selected), [ships, selected]);
@@ -186,10 +283,22 @@ export default function App() {
       .then((response) => (response.ok ? response.json() : []))
       .then(setScenes)
       .catch(() => {});
+    fetch("/api/risk")
+      .then((response) => (response.ok ? response.json() : []))
+      .then(setEntries)
+      .catch(() => {});
   }, [connected]);
 
   const visible = useMemo(() => visibleScenes(scenes, minute * 60), [scenes, minute]);
   const targets = useMemo(() => visible.flatMap((scene) => scene.targets), [visible]);
+  const risks = useMemo(
+    () =>
+      entries
+        .map((entry) => riskAt(entry, minute * 60))
+        .filter(Boolean)
+        .sort((a, b) => b.points - a.points),
+    [entries, minute],
+  );
   const target = targets.find((t) => t.id === targetId);
 
   const select = useCallback((mmsi) => {
@@ -238,7 +347,12 @@ export default function App() {
       />
       <aside>
         {ship ? (
-          <ShipCard ship={ship} info={current} onClose={() => setSelected(null)} />
+          <ShipCard
+            ship={ship}
+            info={current}
+            risk={risks.find((risk) => risk.mmsi === selected)}
+            onClose={() => setSelected(null)}
+          />
         ) : target ? (
           <TargetCard target={target} onClose={() => setTargetId(null)} />
         ) : (
@@ -248,6 +362,8 @@ export default function App() {
               : "Bilgilerini, izini ve bulunabileceği alanı görmek için bir gemiye tıkla."}
           </p>
         )}
+        <Assistant selected={selected} onPick={pick} />
+        <Risks risks={risks} onPick={pick} />
         <Radar scenes={visible} onPick={pickTarget} />
         <Events events={events} onPick={pick} />
       </aside>

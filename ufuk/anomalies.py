@@ -9,25 +9,24 @@ from scipy.spatial import cKDTree
 
 from ufuk.config import CLEAN_DIR, clean_parquet
 from ufuk.geo import to_xy
-from ufuk.groups import group_of
+from ufuk.groups import SERVICE, group_of
 from ufuk.habits import CELL, HABITS, IN_REGION, Coast
 
 SILENCE = 20 * 60  # saniye
 JUMP_KM, JUMP_KNOTS = 5, 60
+FULL_JUMP_KM = 50  # daha kısa kaymalar orantılı olarak az puan alır
 MEETING_METERS, MEETING_MINUTES = 300, 30
 DRIFT_HOURS = 2
 SLOW = 2.0  # knot
 OFFSHORE = 10  # kıyıdan km
 STEP = 5  # buluşmaya kaç dakikada bir bakılır
 
-# İşi gereği başka gemilere yanaşanlar.
-SERVICE = {"Tug", "Towing", "Towing long/wide", "Pilot", "SAR", "Port tender", "Dredging"}
-SERVICE |= {"Law enforcement", "Military", "Anti-pollution", "Diving", "Medical"}
-
 # Olay türü: (en fazla etkisi, bu değerde tam etki). Elle seçildi, öğrenilmedi.
 WEIGHTS = {
     "sessizlik": (0.5, 120),  # dakika
-    "sıçrama": (0.6, 50),  # km
+    "çift konum": (0.7, 60),  # dakika
+    "konum kayması": (0.6, 30),  # dakika
+    "hatalı mesaj": (0.1, 1),
     "buluşma": (0.5, 120),  # dakika
     "oyalanma": (0.3, 480),  # dakika
     "çift isim": (0.4, 1),
@@ -58,11 +57,16 @@ def steps(ships):
     ).with_columns((pl.col("km") / 1.852 / (pl.col("gap") / 3600)).alias("knots"))
 
 
-def silences(moves, habits):
-    """Seyir hâlindeyken, iyi duyulan iki yer arasında susan gemi."""
+def silences(moves, habits, coast):
+    """Seyir hâlindeyken, iyi duyulan iki yer arasında susan gemi.
+
+    Kıyıya yakınken susup neredeyse hiç yol almayan gemi limana girmiş sayılır.
+    """
     gaps = moves.filter(
         pl.col("kind") == "Class A", pl.col("gap") >= SILENCE, pl.col("sog0") > 3, pl.col("km") > 2
     )
+    shore = np.minimum(coast.km(gaps["lat0"], gaps["lon0"]), coast.km(gaps["lat"], gaps["lon"]))
+    gaps = gaps.filter((pl.col("knots") >= SLOW) | pl.Series(shore > OFFSHORE))
     good = (pl.col("hearing") >= 0.95) & (pl.col("passing") >= 10)
     here = with_habits(gaps, habits).select(good).to_series()
     start = gaps.select(pl.col("lat0").alias("lat"), pl.col("lon0").alias("lon"))
@@ -87,20 +91,64 @@ def silences(moves, habits):
     )
 
 
-def jumps(moves):
-    """İmkânsız hızla yer değiştiren gemi. Gün boyu kaç kez olduğu birlikte yazılır."""
-    found = (
-        moves.filter(pl.col("km") > JUMP_KM, pl.col("knots") > JUMP_KNOTS)
-        .sort("km", descending=True)
-        .group_by("mmsi", maintain_order=True)
-        .agg(pl.col("ts0", "ts", "lat0", "lon0", "km").first(), pl.len().alias("count"))
-    )
-    return table(
-        [
-            (m, None, "sıçrama", a, b, la, lo, km, f"{n} kez sıçradı, en uzağı {km:,.0f} km")
-            for m, a, b, la, lo, km, n in found.iter_rows()
+def places(track):
+    """Mesajları, geminin gerçekten gidebileceği kollara ayırır. Her mesaja kol numarası verir.
+
+    Birden fazla kola uyan mesaj, en son konuşan kola yazılır.
+    """
+    ends, arms = [], np.zeros(len(track), dtype=int)
+    for i, (t, x, y) in enumerate(track):
+        km = [np.hypot(x - x0, y - y0) / 1000 for _, x0, y0 in ends]
+        reachable = [
+            (ends[arm][0], arm)
+            for arm, d in enumerate(km)
+            if d <= JUMP_KM or d / 1.852 <= JUMP_KNOTS * (t - ends[arm][0]) / 3600
         ]
-    )
+        arm = max(reachable)[1] if reachable else len(ends)
+        ends[arm : arm + 1] = [(t, x, y)]
+        arms[i] = arm
+    return arms
+
+
+def jumps(moves):
+    """İmkânsız sıçramaları üçe ayırır: tek tük hatalı mesaj, konum kayması, aynı anda iki yer."""
+    leap = (pl.col("km") > JUMP_KM) & (pl.col("knots") > JUMP_KNOTS)
+    leapers = moves.filter(leap)["mmsi"].unique()
+    rows = []
+    for (mmsi,), ship in moves.filter(pl.col("mmsi").is_in(leapers.implode())).group_by("mmsi"):
+        clock = ship["ts"].dt.epoch("s").to_numpy()
+        arms = places(np.column_stack([clock, ship["x"].to_numpy(), ship["y"].to_numpy()]))
+        sizes = np.bincount(arms)
+        home = arms == sizes.argmax()
+        km = ship.filter(leap)["km"].max()
+        count = ship.filter(leap).height
+        away = [np.flatnonzero(arms == a) for a in range(len(sizes)) if a != sizes.argmax()]
+        spans = [(clock[part[-1]] - clock[part[0]]) / 60 if len(part) >= 10 else 0 for part in away]
+        best = int(np.argmax(spans)) if spans else 0
+        if not spans or spans[best] < 5:
+            first = ship.filter(leap).row(0, named=True)
+            text = f"{count} sıçrama, en uzağı {km:,.0f} km, tek tük hatalı mesaj gibi"
+            rows.append(
+                (mmsi, None, "hatalı mesaj", first["ts"], first["ts"])
+                + (first["lat"], first["lon"], 1.0, text)
+            )
+            continue
+        part, minutes = away[best], float(spans[best])
+        begin, end = ship["ts"][int(part[0])], ship["ts"][int(part[-1])]
+        between = home & (clock > clock[part[0]]) & (clock < clock[part[-1]])
+        both = between.sum() >= 10
+        kind = "çift konum" if both else "konum kayması"
+        edge = np.flatnonzero(home & (clock <= clock[part[0]]))
+        near = edge[-1] if len(edge) else np.flatnonzero(home)[0]
+        spots = ship.select("x", "y").to_numpy()
+        shift = np.hypot(*(spots[part[0]] - spots[near])) / 1000
+        text = f"konumu bir anda {shift:,.0f} km kaydı, {minutes:.0f} dk öyle sürdü"
+        if both:
+            text = f"aynı numara {minutes:.0f} dk boyunca {shift:,.0f} km arayla iki yerdeydi"
+        value = min(minutes, WEIGHTS[kind][1]) * min(shift / FULL_JUMP_KM, 1)
+        spot = (ship["lat"][int(part[0])], ship["lon"][int(part[0])])
+        rows.append((mmsi, None, kind, begin, end, *spot, float(value), text))
+    return table(rows)
 
 
 def slow_and_offshore(minutes, habits, coast):
@@ -197,7 +245,7 @@ def find(day, habits, coast):
     slow = slow_and_offshore(minutes, habits, coast)
     return pl.concat(
         [
-            silences(moves, habits),
+            silences(moves, habits, coast),
             jumps(moves),
             meetings(slow, types, midnight),
             drifting(slow, types, midnight),
@@ -228,7 +276,7 @@ def main(day):
     print(f"Süre: {time.perf_counter() - start:.0f} sn\n")
     for kind in WEIGHTS:
         part = events.filter(pl.col("kind") == kind)
-        print(f"  {kind:<10} {part.height:>5} olay, {part['mmsi'].n_unique():>4} gemi")
+        print(f"  {kind:<12} {part.height:>5} olay, {part['mmsi'].n_unique():>4} gemi")
 
     names = (
         pl.scan_parquet(clean_parquet(day))

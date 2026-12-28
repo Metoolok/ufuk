@@ -15,6 +15,11 @@ def clean_parquet(day: str) -> Path:
     return CLEAN_DIR / f"ais-{day}.parquet"
 
 
+def risk_file(day: str) -> Path:
+    """Bir günün risk puanları ve gerekçeleri."""
+    return DATA_DIR / f"risk-{day}.parquet"
+
+
 def raw_zip(day: str) -> Path:
     """İndirilen zip dosyasının yolu."""
     return RAW_DIR / f"aisdk-{day}.zip"
