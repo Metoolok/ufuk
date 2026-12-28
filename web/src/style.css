@@ -420,3 +420,40 @@ dd {
     margin-left: 0;
   }
 }
+
+.caption {
+  position: fixed;
+  z-index: 5;
+  bottom: 44px;
+  left: calc((100vw - 320px) / 2);
+  width: min(720px, calc(100vw - 400px));
+  padding: 14px 22px 11px;
+  transform: translateX(-50%);
+  font-size: 22px;
+  line-height: 1.35;
+  text-align: center;
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.start {
+  position: fixed;
+  z-index: 6;
+  top: 40%;
+  left: calc((100vw - 320px) / 2);
+  width: 420px;
+  padding: 24px;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  line-height: 1.45;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+}
+
+.start button {
+  margin-bottom: 12px;
+  padding: 12px 20px 9px;
+  font-size: 18px;
+  color: var(--paper);
+  background: var(--ink);
+}

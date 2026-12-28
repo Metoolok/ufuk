@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import ShipMap from "./ShipMap.jsx";
 import {
@@ -15,6 +15,7 @@ import {
   riskAt,
   visibleScenes,
 } from "./ships.js";
+import { DEMO, useDemo } from "./useDemo.js";
 import { useLive } from "./useLive.js";
 
 const NO_SHIPS = [];
@@ -56,15 +57,18 @@ function RiskReasons({ risk }) {
   );
 }
 
-function Assistant({ selected, onPick }) {
+function Assistant({ selected, onPick, remote }) {
   const [text, setText] = useState("");
   const [asked, setAsked] = useState(null);
   const [reply, setReply] = useState(null);
 
-  const ask = async (event) => {
+  const submit = (event) => {
     event.preventDefault();
     const question = text.trim();
-    if (question.length < 2 || (asked && !reply)) return;
+    if (question.length >= 2 && (!asked || reply)) ask(question);
+  };
+
+  const ask = async (question) => {
     setAsked(question);
     setReply(null);
     setText("");
@@ -81,10 +85,14 @@ function Assistant({ selected, onPick }) {
     }
   };
 
+  useEffect(() => {
+    remote.current = ask; // demo, soruları buradan sorar
+  });
+
   return (
     <section className="assistant">
       <h2>Kayıtlara sor</h2>
-      <form onSubmit={ask}>
+      <form onSubmit={submit}>
         <input
           value={text}
           onChange={(event) => setText(event.target.value)}
@@ -313,11 +321,31 @@ export default function App() {
     selectTarget(found.id);
     setFocus({ center: [found.lon, found.lat] });
   };
-  const pick = (mmsi) => {
+  const pick = (mmsi, zoom) => {
     select(mmsi);
     const found = ships.find((s) => s[0] === mmsi);
-    if (found) setFocus({ center: [found[1], found[2]] });
+    if (found) setFocus({ center: [found[1], found[2]], zoom });
   };
+  const askRemote = useRef(null);
+  const side = useRef(null);
+  const demo = useDemo({
+    ships,
+    targets,
+    risks,
+    setSpeed,
+    pick,
+    pickTarget,
+    look: (center, zoom) => setFocus({ center, zoom }),
+    clear: () => {
+      select(null);
+      side.current?.scrollTo(0, 0);
+    },
+    ask: (question) => {
+      const box = side.current?.querySelector(".assistant");
+      if (box) side.current.scrollTo({ top: box.offsetTop - side.current.offsetTop, behavior: "smooth" });
+      return askRemote.current(question);
+    },
+  });
   const current = info?.mmsi === selected ? info : null;
 
   return (
@@ -345,7 +373,18 @@ export default function App() {
         onSelect={select}
         onTarget={selectTarget}
       />
-      <aside>
+      {DEMO && demo.caption && <p className="caption">{demo.caption}</p>}
+      {DEMO && demo.stage !== "playing" && (
+        <div className="start">
+          <button onClick={demo.play}>{demo.stage === "saved" ? "Yeniden çek" : "Demoyu başlat ve kaydet"}</button>
+          <p>
+            {demo.stage === "saved"
+              ? "Video İndirilenler klasörüne ufuk-demo.webm adıyla kaydedildi."
+              : "Chrome sorunca bu sekmeyi paylaş. Yaklaşık bir buçuk dakika hiçbir şeye dokunma."}
+          </p>
+        </div>
+      )}
+      <aside ref={side}>
         {ship ? (
           <ShipCard
             ship={ship}
@@ -362,7 +401,7 @@ export default function App() {
               : "Bilgilerini, izini ve bulunabileceği alanı görmek için bir gemiye tıkla."}
           </p>
         )}
-        <Assistant selected={selected} onPick={pick} />
+        <Assistant selected={selected} onPick={pick} remote={askRemote} />
         <Risks risks={risks} onPick={pick} />
         <Radar scenes={visible} onPick={pickTarget} />
         <Events events={events} onPick={pick} />

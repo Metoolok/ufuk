@@ -256,7 +256,7 @@ export default function ShipMap({ ships, targets, selected, target, trail, focus
   useEffect(() => draw.current(), [ships, targets, selected, target, trail]);
 
   useEffect(() => {
-    if (focus) map.current.easeTo({ center: focus.center, zoom: Math.max(map.current.getZoom(), 9) });
+    if (focus) map.current.easeTo({ center: focus.center, zoom: focus.zoom ?? Math.max(map.current.getZoom(), 9) });
   }, [focus]);
 
   return <div className="map" ref={box} />;
