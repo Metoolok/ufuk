@@ -10,11 +10,12 @@ from pathlib import Path
 
 import duckdb
 import uvicorn
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 
 from ufuk.config import clean_parquet
 from ufuk.live import Replay
+from ufuk.radar_layer import picture, radar_scenes
 from ufuk.track_day import load_messages
 
 WEB = Path(__file__).parent.parent / "web" / "dist"
@@ -117,6 +118,17 @@ def create_app(day, first_hour=12, last_hour=16):
             "type": ship_type,
             "trail": trail,
         }
+
+    @app.get("/api/radar")
+    def radar():
+        return radar_scenes(day)
+
+    @app.get("/api/radar/{code}/{number}.png")
+    def radar_picture(code: str, number: int):
+        image = picture(day, code, number)
+        if image is None:
+            raise HTTPException(404, "Radar görüntüsü bulunamadı.")
+        return Response(image, media_type="image/png")
 
     if WEB.exists():
         app.mount("/", StaticFiles(directory=WEB, html=True))

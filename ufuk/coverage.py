@@ -6,6 +6,7 @@ import polars as pl
 
 from ufuk.config import SCENE_DIR, clean_parquet
 from ufuk.detect_scene import NEAR
+from ufuk.scenes import scene_day
 
 
 def cell(lon, lat):
@@ -33,7 +34,8 @@ def coverage(day):
     )
 
 
-def main(code, day="2025-02-10"):
+def main(code, day=None):
+    day = day or scene_day(code)
     targets = pl.read_parquet(SCENE_DIR / f"{code}-tespit.parquet")
     alone = targets.filter(pl.col("ais_m") > NEAR).with_columns(*cell(pl.col("lon"), pl.col("lat")))
     table = (

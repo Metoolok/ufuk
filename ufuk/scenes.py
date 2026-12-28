@@ -32,11 +32,23 @@ SCENES = {
         (7.641463, 59.718700),
         (3.039986, 59.282402),
     ],
+    # Son sınav karesi: Kattegat, 7 Şubat 2025.
+    "S1A_IW_GRDH_1SDV_20250207T165344_20250207T165409_057793_07205C_6112_COG": [
+        (10.582861, 55.911873),
+        (14.789382, 56.335976),
+        (14.371305, 57.828465),
+        (9.995864, 57.399090),
+    ],
 }
 
 
 def scene_time(name):
     return datetime.strptime(name.split("_")[4], "%Y%m%dT%H%M%S")
+
+
+def scene_day(code):
+    """Kısa koddan (ör. 9C34) karenin gününü bulur: hangi AIS dosyası okunacak?"""
+    return f"{scene_time(next(name for name in SCENES if code in name)):%Y-%m-%d}"
 
 
 def inside(lon, lat, corners):
@@ -61,6 +73,8 @@ def ships_at(day, moment, minutes=5):
 
 def main(day):
     for name, corners in SCENES.items():
+        if f"{scene_time(name):%Y-%m-%d}" != day:
+            continue
         ships = ships_at(day, scene_time(name))
         ships = ships.filter(inside(ships["lon"].to_numpy(), ships["lat"].to_numpy(), corners))
         moving = ships.filter(pl.col("sog") > 1).height

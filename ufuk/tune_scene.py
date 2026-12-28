@@ -11,6 +11,7 @@ from ultralytics import YOLO
 from ufuk.config import RUNS_DIR
 from ufuk.detect_scene import NEAR, detect, land_mask, nearest, on_land
 from ufuk.look_scene import find_scene, ships_in_scene
+from ufuk.scenes import scene_day
 
 LIMITS = [0.1, 0.2, 0.3, 0.44]
 
@@ -28,7 +29,8 @@ class Both:
         return np.maximum(*images)
 
 
-def main(code, day="2025-02-10"):
+def main(code, day=None):
+    day = day or scene_day(code)
     name, vv_path = find_scene(code)
     vh_path = next(vv_path.parent.glob("*-vh-*.tiff"))
     model = YOLO(RUNS_DIR / "yolo26s-640" / "weights" / "best.pt")

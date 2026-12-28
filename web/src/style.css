@@ -113,6 +113,7 @@ aside {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow-y: auto;
   border-left: 1px solid var(--rule);
 }
 
@@ -171,10 +172,73 @@ dd {
   text-align: right;
 }
 
+.reason {
+  margin-bottom: 12px;
+  line-height: 1.45;
+}
+
+.card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  margin-bottom: 14px;
+  background: var(--ink);
+}
+
+.radar {
+  padding: 18px 20px 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.radar ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.radar > button {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 7px 8px 5px;
+  text-align: left;
+}
+
+.radar > button:hover {
+  background: var(--hover);
+}
+
+.radar > button span {
+  color: var(--quiet);
+}
+
+.mark {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border: 2px solid #2c6e49;
+}
+
+.mark.unsure {
+  border-color: #4c6672;
+  border-radius: 50%;
+}
+
+.mark.dark {
+  border-color: #c4001a;
+  background: #c4001a;
+  transform: rotate(45deg) scale(0.85);
+}
+
 .events {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+  flex: 1 0 auto;
 }
 
 .events h2 {

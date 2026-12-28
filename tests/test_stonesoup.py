@@ -44,4 +44,3 @@ def test_our_filter_matches_stone_soup(q):
 
         assert np.allclose(ours.x[ORDER], np.ravel(theirs.state_vector), atol=1e-6)
         assert np.allclose(ours.P[np.ix_(ORDER, ORDER)], theirs.covar, rtol=1e-6, atol=1e-6)
-        

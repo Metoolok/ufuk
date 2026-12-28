@@ -26,9 +26,9 @@ def download_url(day: str) -> str:
 
 
 SSDD_DIR = Path(r"C:\Veri\ssdd\data")
-
 SSDD_YAML = SSDD_DIR.parent / "clean.yaml"
 RUNS_DIR = Path(r"C:\Veri\runs")
+MODELS = [RUNS_DIR / name / "weights" / "best.pt" for name in ("yolo26s-640", "yolo26s-sentinel")]
 SCENE_DIR = Path(r"C:\Veri\sentinel1")
 
 

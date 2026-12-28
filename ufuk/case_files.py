@@ -11,13 +11,13 @@ from rasterio.transform import GCPTransformer
 from rasterio.windows import Window
 from ultralytics import YOLO
 
-from ufuk.config import RUNS_DIR, SCENE_DIR, clean_parquet, reference_tiff
+from ufuk.config import MODELS, SCENE_DIR, clean_parquet, reference_tiff
 from ufuk.detect_scene import NEAR, PIXEL, TILE, land_mask, on_land, to_model_image
 from ufuk.fusion import SCENE_SECONDS, Geometry, expected, track_ships
 from ufuk.geo import to_velocity, to_xy
 from ufuk.look_scene import find_scene
 from ufuk.moving_targets import brightness
-from ufuk.scenes import scene_time
+from ufuk.scenes import scene_day, scene_time
 
 VIEW = 256  # resimdeki kare, 2,5 km
 
@@ -62,12 +62,13 @@ def nearest_ships(day, moment, x, y, count=3):
     )
 
 
-def main(code, day="2025-02-10"):
+def main(code, day=None):
+    day = day or scene_day(code)
     name, vv_path = find_scene(code)
     vh_path = next(vv_path.parent.glob("*-vh-*.tiff"))
     moment = scene_time(name).replace(tzinfo=UTC)
     start = moment.timestamp()
-    model = YOLO(RUNS_DIR / "yolo26s-640" / "weights" / "best.pt")
+    models = [YOLO(path) for path in MODELS]
     targets = pl.read_parquet(SCENE_DIR / f"{code}-fuzyon.parquet")
     points = targets.select("x", "y").to_numpy()
     info = (
@@ -113,7 +114,7 @@ def main(code, day="2025-02-10"):
             (lon,), (lat,) = transform.xy([row], [col])
             (old_row,), (old_col,) = old_transform.rowcol([lon], [lat])
             now, then = brightness(vh, row, col), brightness(before, old_row, old_col)
-            score = best_score(model, vh, row, col)
+            score = max(best_score(m, vh, row, col) for m in models)
             print(f"{label:<34} {now:>10.1f} {then:>12.1f} {score:>12.2f}")
             for j, (band, radar) in enumerate([("VV", vv), ("VH", vh)]):
                 view = Image.fromarray(crop(radar, row, col, VIEW)).resize((400, 400))
@@ -132,4 +133,3 @@ def main(code, day="2025-02-10"):
 
 if __name__ == "__main__":
     main(*sys.argv[1:])
-    

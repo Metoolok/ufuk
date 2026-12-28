@@ -19,7 +19,8 @@ from ufuk.fusion import (
     load_targets,
 )
 from ufuk.look_scene import find_scene
-from ufuk.scenes import scene_time
+from ufuk.moving_targets import BRIGHT
+from ufuk.scenes import scene_day, scene_time
 from ufuk.track_day import load_messages
 from ufuk.tracker import Tracker
 
@@ -57,7 +58,8 @@ def share(names, *wanted):
     return 100 * np.isin(names, wanted).mean() if len(names) else float("nan")
 
 
-def main(code, day="2025-02-10"):
+def main(code, day=None):
+    day = day or scene_day(code)
     rng = np.random.default_rng(42)
     name, path = find_scene(code)
     start = scene_time(name).replace(tzinfo=UTC).timestamp()
@@ -108,7 +110,7 @@ def main(code, day="2025-02-10"):
     def verdict(t, result, right):
         if t in result:
             return "doğru gemi" if result[t][0] == right else "yanlış gemi"
-        return "karanlık aday" if good[t] else "belirsiz"
+        return "karanlık aday" if good[t] and targets["now"][t] >= BRIGHT else "belirsiz"
 
     removed, kept, removed_good = [], [], []
     for _ in range(TRIALS):

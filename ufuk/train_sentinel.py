@@ -7,6 +7,7 @@ import sys
 import tarfile
 import time
 import zlib
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +15,8 @@ import requests
 from PIL import Image
 from rasterio.io import MemoryFile
 from ultralytics import YOLO
+from ultralytics.data import build_dataloader
+from ultralytics.models.yolo.detect import train as detect_train
 
 from ufuk.config import RUNS_DIR, SSDD_DIR
 from ufuk.detect_scene import TILE, to_model_image
@@ -155,6 +158,8 @@ def prepare_data():
 
 
 def train(epochs=60, size=640):
+    # Windows'ta "resource already mapped" hatasını önler.
+    detect_train.build_dataloader = partial(build_dataloader, pin_memory=False)
     finished, last = NEW / "bitti.txt", NEW / "weights" / "last.pt"
     if finished.exists():
         print("Eğitim zaten bitmiş.")

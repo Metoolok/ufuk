@@ -2,7 +2,7 @@ import { Map as MapLibre, Marker, NavigationControl, ScaleControl, setWorkerUrl 
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { useEffect, useRef } from "react";
 
-import { COLORS, SILENT } from "./ships.js";
+import { COLORS, SILENT, VERDICTS } from "./ships.js";
 
 setWorkerUrl(workerUrl);
 
@@ -39,6 +39,42 @@ function point([mmsi, lon, lat, knots, course, , , status]) {
   };
 }
 
+function radarPoint({ id, lon, lat, verdict }) {
+  const rank = Object.keys(VERDICTS).indexOf(verdict);
+  return {
+    type: "Feature",
+    properties: { id, icon: VERDICTS[verdict].icon, rank },
+    geometry: { type: "Point", coordinates: [lon, lat] },
+  };
+}
+
+/** Radar hedefi: eşleşen boş kare, belirsiz boş daire, karanlık aday dolu baklava. */
+function drawTarget({ icon, color }) {
+  const size = 44;
+  const c = new OffscreenCanvas(size, size).getContext("2d");
+  c.beginPath();
+  if (icon === "matched") c.rect(9, 9, 26, 26);
+  else if (icon === "unsure") c.arc(22, 22, 14, 0, 2 * Math.PI);
+  else {
+    c.moveTo(22, 4);
+    c.lineTo(40, 22);
+    c.lineTo(22, 40);
+    c.lineTo(4, 22);
+    c.closePath();
+  }
+  c.strokeStyle = "#f6f8f7";
+  c.lineWidth = 7;
+  c.stroke();
+  c.strokeStyle = color;
+  c.lineWidth = 3.5;
+  c.stroke();
+  if (icon === "dark") {
+    c.fillStyle = color;
+    c.fill();
+  }
+  return c.getImageData(0, 0, size, size);
+}
+
 function drawIcon(shape, color) {
   const size = 36;
   const canvas = new OffscreenCanvas(size, size);
@@ -62,7 +98,7 @@ function drawIcon(shape, color) {
 }
 
 function addLayers(map) {
-  for (const id of ["areas", "trail", "chosen", "ships"])
+  for (const id of ["areas", "trail", "chosen", "radar", "ships"])
     map.addSource(id, { type: "geojson", data: collection([]) });
 
   for (const [status, color] of COLORS.entries())
@@ -98,6 +134,20 @@ function addLayers(map) {
       "circle-stroke-width": 2,
     },
   });
+  for (const verdict of Object.values(VERDICTS))
+    map.addImage(verdict.icon, drawTarget(verdict), { pixelRatio: 2 });
+  map.addLayer({
+    id: "radar",
+    type: "symbol",
+    source: "radar",
+    layout: {
+      "icon-image": ["get", "icon"],
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.6, 8, 0.9, 12, 1.4],
+      "symbol-sort-key": ["get", "rank"],
+    },
+  });
   map.addLayer({
     id: "ships",
     type: "symbol",
@@ -114,7 +164,7 @@ function addLayers(map) {
   });
 }
 
-export default function ShipMap({ ships, selected, trail, focus, onSelect }) {
+export default function ShipMap({ ships, targets, selected, target, trail, focus, onSelect, onTarget }) {
   const box = useRef(null);
   const map = useRef(null);
   const ready = useRef(false);
@@ -129,7 +179,8 @@ export default function ShipMap({ ships, selected, trail, focus, onSelect }) {
 
     set("ships", ships.map(point));
     set("areas", areas.map(circle));
-    set("chosen", chosen ? [point(chosen)] : []);
+    set("radar", targets.map(radarPoint));
+    set("chosen", chosen ? [point(chosen)] : target ? [radarPoint(target)] : []);
     set(
       "trail",
       line.length > 1
@@ -149,7 +200,7 @@ export default function ShipMap({ ships, selected, trail, focus, onSelect }) {
         [27, 63],
       ],
       dragRotate: false,
-      attributionControl: { compact: false, customAttribution: "AIS: Danish Maritime Authority. Kara: Natural Earth" },
+      attributionControl: { compact: false, customAttribution: "AIS: Danish Maritime Authority. Radar: Copernicus Sentinel-1. Kara: Natural Earth" },
       style: {
         version: 8,
         sources: { land: { type: "geojson", data: "/land.json" } },
@@ -187,19 +238,22 @@ export default function ShipMap({ ships, selected, trail, focus, onSelect }) {
         [x - 6, y - 6],
         [x + 6, y + 6],
       ];
-      const hit = ready.current && m.queryRenderedFeatures(near, { layers: ["ships"] })[0];
-      onSelect(hit ? hit.properties.mmsi : null);
+      const hit = ready.current && m.queryRenderedFeatures(near, { layers: ["ships", "radar"] })[0];
+      if (hit?.layer.id === "radar") onTarget(hit.properties.id);
+      else onSelect(hit ? hit.properties.mmsi : null);
     });
-    m.on("mousemove", "ships", () => (m.getCanvas().style.cursor = "pointer"));
-    m.on("mouseleave", "ships", () => (m.getCanvas().style.cursor = ""));
+    for (const layer of ["ships", "radar"]) {
+      m.on("mousemove", layer, () => (m.getCanvas().style.cursor = "pointer"));
+      m.on("mouseleave", layer, () => (m.getCanvas().style.cursor = ""));
+    }
 
     return () => {
       ready.current = false;
       m.remove();
     };
-  }, [onSelect]);
+  }, [onSelect, onTarget]);
 
-  useEffect(() => draw.current(), [ships, selected, trail]);
+  useEffect(() => draw.current(), [ships, targets, selected, target, trail]);
 
   useEffect(() => {
     if (focus) map.current.easeTo({ center: focus.center, zoom: Math.max(map.current.getZoom(), 9) });

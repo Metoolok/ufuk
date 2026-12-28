@@ -11,7 +11,7 @@ from rasterio.windows import Window
 
 from ufuk.config import SCENE_DIR
 from ufuk.geo import _to_map, to_velocity, to_xy
-from ufuk.scenes import SCENES, inside, scene_time, ships_at
+from ufuk.scenes import SCENES, inside, scene_day, scene_time, ships_at
 
 SHRINK = 16
 CROP = 256
@@ -43,7 +43,8 @@ def to_gray(values):
     return Image.fromarray((255 * np.clip(values / top, 0, 1)).astype(np.uint8)).convert("RGB")
 
 
-def main(code, day="2025-02-10"):
+def main(code, day=None):
+    day = day or scene_day(code)
     name, path = find_scene(code)
     ships = ships_in_scene(day, name)
 

@@ -16,6 +16,7 @@ from ultralytics import YOLO
 
 from ufuk.config import RUNS_DIR, SCENE_DIR
 from ufuk.look_scene import SHRINK, find_scene, ships_in_scene, to_gray
+from ufuk.scenes import scene_day
 
 LAND = Path(__file__).parent.parent / "web" / "public" / "land.json"
 TILE = 512
@@ -133,7 +134,8 @@ def draw(radar, code, ships, targets):
     sheet.save(SCENE_DIR / f"{code}-aissiz.png")
 
 
-def main(code, limit=0.44, day="2025-02-10"):
+def main(code, limit=0.44, day=None):
+    day = day or scene_day(code)
     limit = float(limit)
     name, path = find_scene(code)
     model = YOLO(RUNS_DIR / "yolo26s-640" / "weights" / "best.pt")

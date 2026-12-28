@@ -15,12 +15,13 @@ from ufuk.config import SCENE_DIR, clean_parquet, reference_tiff
 from ufuk.geo import _to_map, to_xy
 from ufuk.look_scene import find_scene
 from ufuk.moving_targets import AROUND, BRIGHT
-from ufuk.scenes import scene_time
+from ufuk.scenes import scene_day, scene_time
 from ufuk.track_day import load_messages
 from ufuk.tracker import Tracker
 
 SCENE_SECONDS = 25
 LOOKBACK = 3600  # AIS'e kaç saniye geriden bakıyoruz
+LATER = 3600  # kimlik için çekimden sonra kaç saniyeye bakıyoruz
 SAME = 300  # bu kadar yakın iki tespit aynı cisimdir (metre)
 RADAR_STD = 100.0  # radar konumunun hata payı (metre)
 GATE = 9.21  # iki boyutta %99'luk sınır (ki-kare)
@@ -172,7 +173,26 @@ def hearing(day, targets, radius=15_000):
     return ships, heard
 
 
-def main(code, day="2025-02-10"):
+def newcomers(messages, tracks, start):
+    """Çekimde izi olmayıp sonraki 1 saatte ilk mesajını atan gemiler."""
+    first = {}
+    for mmsi, t, x, y, vx, vy, *_ in messages:
+        if start < t <= start + LATER and mmsi not in tracks and mmsi not in first:
+            first[mmsi] = (t - start, x, y, vx, vy)
+    return first
+
+
+def seen_later(first, point):
+    """Cisim, sonradan AIS'e çıkan gemilerden biri olabilir mi? (mmsi, dakika)"""
+    best = (1.0, None, None)
+    for mmsi, (gap, x, y, vx, vy) in first.items():
+        distance = np.hypot(x - vx * gap - point[0], y - vy * gap - point[1])
+        best = min(best, (distance / (500 + 0.5 * gap), mmsi, round(gap / 60)), key=lambda b: b[0])
+    return best[1:]
+
+
+def main(code, day=None):
+    day = day or scene_day(code)
     name, path = find_scene(code)
     moment = scene_time(name).replace(tzinfo=UTC)
     start = moment.timestamp()
@@ -208,6 +228,7 @@ def main(code, day="2025-02-10"):
             print(f"  {label:<22} {len(pairs):>6} {np.median(gaps):>13.0f} m")
 
     ships, heard = hearing(day, targets)
+    after = newcomers(load_messages(day, moment.hour, min(moment.hour + 2, 24)), tracks, start)
     rows = []
     for t in range(targets.height):
         if t in pairs:
@@ -215,13 +236,16 @@ def main(code, day="2025-02-10"):
             ship = info[mmsis[s]]
             silent = round(start - tracks[mmsis[s]].t)
             gap = float(np.hypot(*(points[t] - positions[s])))
-            rows.append(("eşleşti", ship["name"], ship["length"], silent, gap, d2))
+            rows.append(("eşleşti", mmsis[s], ship["name"], ship["length"], silent, gap, d2, None))
         else:
             gap = float(np.hypot(*(points[t] - np.array(positions)).T).min())
-            good = ships[t] >= 5 and heard[t] >= 0.8
-            rows.append(("karanlık aday" if good else "belirsiz", None, None, None, gap, None))
+            good = ships[t] >= 5 and heard[t] >= 0.8 and targets["now"][t] >= BRIGHT
+            mmsi, minutes = seen_later(after, points[t])
+            name_later, length = info[mmsi].values() if mmsi else (None, None)
+            verdict = "karanlık aday" if good else "belirsiz"
+            rows.append((verdict, mmsi, name_later, length, None, gap, None, minutes))
 
-    columns = ["sonuç", "gemi", "ais_boy", "sessiz_sn", "uzaklık_m", "d2"]
+    columns = ["sonuç", "mmsi", "gemi", "ais_boy", "sessiz_sn", "uzaklık_m", "d2", "sonra_dk"]
     result = targets.with_columns(
         *pl.DataFrame(rows, schema=columns, orient="row", infer_schema_length=None),
         pl.Series("duyulan", ships),
@@ -244,6 +268,8 @@ def main(code, day="2025-02-10"):
                 (pl.col("uzaklık_m") / 1000).round(1).alias("en_yakın_iz_km"),
                 "duyulan",
                 pl.col("duyma").round(2),
+                pl.col("gemi").alias("sonradan_gemi"),
+                "sonra_dk",
             )
         )
 

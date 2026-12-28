@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import ShipMap from "./ShipMap.jsx";
-import { COLORS, JUMPED, NORMAL, SILENT, STATUS_TEXT, clock, distance, duration, number } from "./ships.js";
+import {
+  COLORS,
+  JUMPED,
+  NORMAL,
+  SILENT,
+  STATUS_TEXT,
+  VERDICTS,
+  clock,
+  distance,
+  duration,
+  number,
+  visibleScenes,
+} from "./ships.js";
 import { useLive } from "./useLive.js";
 
 const NO_SHIPS = [];
@@ -61,6 +73,71 @@ function ShipCard({ ship, info, onClose }) {
   );
 }
 
+function Mark({ verdict }) {
+  return <i className={`mark ${VERDICTS[verdict].icon}`} />;
+}
+
+function TargetCard({ target, onClose }) {
+  const { verdict, reason, ship, mmsi, later } = target;
+  return (
+    <section className="card">
+      <header>
+        <h2>{verdict === "eşleşti" ? (ship ?? mmsi) : "Radar hedefi"}</h2>
+        <button onClick={onClose}>Kapat</button>
+      </header>
+      <p className="status" style={{ color: VERDICTS[verdict].color }}>
+        {VERDICTS[verdict].text}
+      </p>
+      <p className="reason">{reason}</p>
+      {later !== null && (
+        <p className="reason">
+          Çekimden {later} dk sonra AIS'te görünen <b>{ship ?? mmsi}</b> olabilir.
+        </p>
+      )}
+      <img key={target.id} src={target.picture} alt="Hedefin 1,6 kilometrelik radar görüntüsü" />
+      <dl>
+        <dt>Konum</dt>
+        <dd>
+          {target.lat.toFixed(4)}, {target.lon.toFixed(4)}
+        </dd>
+        <dt>Radardaki boyu</dt>
+        <dd>yaklaşık {number(target.size)} m</dd>
+        <dt>Model güveni</dt>
+        <dd>%{number(100 * target.score)}</dd>
+        <dt>Çevrede duyulan gemi</dt>
+        <dd>{number(target.heard)}</dd>
+        <dt>AIS kesintisizliği</dt>
+        <dd>%{number(100 * target.hearing)}</dd>
+      </dl>
+    </section>
+  );
+}
+
+function Radar({ scenes, onPick }) {
+  if (scenes.length === 0) return null;
+  const targets = scenes.flatMap((scene) => scene.targets);
+  const dark = targets.filter((target) => target.verdict === "karanlık aday");
+  return (
+    <section className="radar">
+      <h2>Uydu radarı, {clock(scenes[0].t).slice(0, 5)}</h2>
+      <ul>
+        {Object.entries(VERDICTS).map(([verdict, { plural }]) => (
+          <li key={verdict}>
+            <Mark verdict={verdict} />
+            <b>{targets.filter((target) => target.verdict === verdict).length}</b> {plural}
+          </li>
+        ))}
+      </ul>
+      {dark.map((target) => (
+        <button key={target.id} onClick={() => onPick(target)}>
+          <span>{target.lat.toFixed(3)}, {target.lon.toFixed(3)}</span>
+          <b>{target.later === null ? "kimliği yok" : `${target.ship ?? target.mmsi} olabilir`}</b>
+        </button>
+      ))}
+    </section>
+  );
+}
+
 function Events({ events, onPick }) {
   return (
     <section className="events">
@@ -86,6 +163,8 @@ export default function App() {
   const [selected, setSelected] = useState(null);
   const [info, setInfo] = useState(null);
   const [focus, setFocus] = useState(null);
+  const [scenes, setScenes] = useState([]);
+  const [targetId, setTargetId] = useState(null);
 
   const ships = frame?.ships ?? NO_SHIPS;
   const ship = useMemo(() => ships.find((s) => s[0] === selected), [ships, selected]);
@@ -101,9 +180,32 @@ export default function App() {
     return () => request.abort();
   }, [selected, minute]);
 
-  const select = useCallback((mmsi) => setSelected(mmsi), []);
-  const pick = (mmsi) => {
+  useEffect(() => {
+    if (!connected) return;
+    fetch("/api/radar")
+      .then((response) => (response.ok ? response.json() : []))
+      .then(setScenes)
+      .catch(() => {});
+  }, [connected]);
+
+  const visible = useMemo(() => visibleScenes(scenes, minute * 60), [scenes, minute]);
+  const targets = useMemo(() => visible.flatMap((scene) => scene.targets), [visible]);
+  const target = targets.find((t) => t.id === targetId);
+
+  const select = useCallback((mmsi) => {
     setSelected(mmsi);
+    setTargetId(null);
+  }, []);
+  const selectTarget = useCallback((id) => {
+    setSelected(null);
+    setTargetId(id);
+  }, []);
+  const pickTarget = (found) => {
+    selectTarget(found.id);
+    setFocus({ center: [found.lon, found.lat] });
+  };
+  const pick = (mmsi) => {
+    select(mmsi);
     const found = ships.find((s) => s[0] === mmsi);
     if (found) setFocus({ center: [found[1], found[2]] });
   };
@@ -124,10 +226,21 @@ export default function App() {
         <Legend ships={ships} />
         {!connected && <p className="offline">Sunucuya bağlanılamıyor, yeniden deneniyor</p>}
       </header>
-      <ShipMap ships={ships} selected={selected} trail={current?.trail ?? NO_TRAIL} focus={focus} onSelect={select} />
+      <ShipMap
+        ships={ships}
+        targets={targets}
+        selected={selected}
+        target={target}
+        trail={current?.trail ?? NO_TRAIL}
+        focus={focus}
+        onSelect={select}
+        onTarget={selectTarget}
+      />
       <aside>
         {ship ? (
           <ShipCard ship={ship} info={current} onClose={() => setSelected(null)} />
+        ) : target ? (
+          <TargetCard target={target} onClose={() => setTargetId(null)} />
         ) : (
           <p className="hint">
             {selected
@@ -135,6 +248,7 @@ export default function App() {
               : "Bilgilerini, izini ve bulunabileceği alanı görmek için bir gemiye tıkla."}
           </p>
         )}
+        <Radar scenes={visible} onPick={pickTarget} />
         <Events events={events} onPick={pick} />
       </aside>
     </div>
