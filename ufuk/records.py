@@ -69,11 +69,14 @@ class Records:
 
     def gemi_bul(self, ad):
         rows = self.sql(
-            """SELECT mmsi, mode(name), mode(ship_type) FROM AIS
+            """SELECT mmsi, mode(name), mode(ship_type), max(length) FROM AIS
                WHERE name ILIKE '%' || ? || '%' GROUP BY mmsi ORDER BY length(mode(name)), mmsi""",
             str(ad).strip(),
         )
-        facts = [f"{name}, MMSI {mmsi}, tür {kind}" for mmsi, name, kind in rows[:MOST]]
+        facts = [
+            f"{name}, MMSI {mmsi}, tür {kind}, " + (f"boyu {size:.0f} m" if size else "boyu yok")
+            for mmsi, name, kind, size in rows[:MOST]
+        ]
         if len(rows) > MOST:
             facts.append(f"Adı uyan toplam {len(rows)} gemi var, ilk {MOST} tanesi yazıldı")
         return facts
@@ -182,7 +185,7 @@ MMSI = {"type": "integer", "description": "9 haneli gemi numarası"}
 TOOLS = [
     tool(
         "gemi_bul",
-        "Adından geminin MMSI numarasını bulur. Yalnızca ad biliniyorsa önce bunu çağır.",
+        "Adından geminin numarasını, türünü, boyunu bulur. Yalnız ad biliniyorsa önce bunu çağır.",
         ["ad"],
         ad={"type": "string", "description": "Geminin adı ya da adının bir parçası"},
     ),

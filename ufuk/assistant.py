@@ -40,6 +40,7 @@ OTHER_DAY = re.compile(
     re.IGNORECASE,
 )
 FUTURE = re.compile(r"\b\w+(acak|ecek|acağ|eceğ)\w*", re.IGNORECASE)
+RANGE = re.compile(r"\[K(\d+)\s*[-–]\s*K?(\d+)\]")
 CITATION = re.compile(r"\[(K\d+(?:\s*,\s*K\d+)*)\]")
 LISTED = re.compile(r"^\s*\d+[.)]\s", re.MULTILINE)  # "1. " gibi sıra numaraları
 NUMBER = re.compile(r"\d+(?:[.,:]\d+)*")
@@ -104,6 +105,16 @@ class Evidence:
 
 def numbers_in(text):
     return {n.replace(",", ".") for n in NUMBER.findall(text)}
+
+
+def spell_out(text):
+    """[K2-K4] yazımını [K2, K3, K4] yapar."""
+
+    def numbers(found):
+        first, last = int(found[1]), min(int(found[2]), int(found[1]) + 20)
+        return "[" + ", ".join(f"K{n}" for n in range(first, last + 1)) + "]"
+
+    return RANGE.sub(numbers, text)
 
 
 def complete(text, evidence):
@@ -192,7 +203,7 @@ def answer(question, records, mmsi=None, chat=ask_ollama):
                     {"role": "tool", "tool_name": call["function"]["name"], "content": content}
                 )
             continue
-        text = complete(reply["content"].strip(), evidence)
+        text = complete(spell_out(reply["content"].strip()), evidence)
         wrong = problems(text, evidence, question + note)
         if not wrong:
             facts = [{"no": f"K{n}", "text": evidence.facts[n - 1]} for n in evidence.cited(text)]
@@ -210,8 +221,9 @@ def answer(question, records, mmsi=None, chat=ask_ollama):
         messages.append(
             {
                 "role": "user",
-                "content": "Cevabın denetimden geçmedi. " + ". ".join(wrong) + ". Kurallara uyarak "
-                f"yeniden yaz. Kanıt yoksa yalnızca şunu yaz: {NOTHING}",
+                "content": "Cevabın denetimden geçmedi. " + ". ".join(wrong) + ". Eksik bilgi "
+                "için önce uygun aracı çağır, sonra kurallara uyarak yeniden yaz. "
+                f"Kanıt yoksa yalnızca şunu yaz: {NOTHING}",
             }
         )
     # Model kanıta bağlı kalamadı: yorum yerine kayıtların kendisi gösterilir.

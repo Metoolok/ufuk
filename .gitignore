@@ -16,3 +16,9 @@ build/
 
 build/
 *.pyd
+
+*.onnx
+*.engine
+
+*.onnx
+*.engine

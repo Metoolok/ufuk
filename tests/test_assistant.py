@@ -58,7 +58,7 @@ def script(*replies):
 
 
 def test_tools_read_the_records(day):
-    assert day.gemi_bul("dene") == ["DENEME, MMSI 111000111, tür Cargo"]
+    assert day.gemi_bul("dene") == ["DENEME, MMSI 111000111, tür Cargo, boyu 120 m"]
     assert "boyu 120 m" in day.gemi_bilgisi(111000111)[0]
     assert day.gemi_bilgisi(5) == []
     assert day.gemi_riski(111000111)[0].endswith("risk puanı 25")
@@ -131,3 +131,9 @@ def test_guess_about_the_future_is_refused(day):
 def test_missing_citation_is_added(day):
     chat = script(call("gemi_bilgisi", mmsi=111000111), say("Boyu 120 m."))
     assert answer("Boyu?", day, 111000111, chat)["text"] == "Boyu 120 m. [K1]"
+
+
+def test_citation_ranges_are_read(day):
+    chat = script(call("gemi_riski", mmsi=111000111), say("Puanı 25, 62 dk sustu [K1-K2]."))
+    result = answer("Neden?", day, 111000111, chat)
+    assert result["checked"] and [f["no"] for f in result["facts"]] == ["K1", "K2"]

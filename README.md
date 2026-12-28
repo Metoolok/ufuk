@@ -2,7 +2,7 @@
 
 ![tests](https://github.com/Metoolok/ufuk/actions/workflows/tests.yml/badge.svg)
 
-> **Work in progress.** All main parts are working. The TensorRT comparison and the demo video are still to come.
+> **Work in progress.** All main parts are working. The demo video is still to come.
 
 UFUK ("horizon" in Turkish) is a maritime surveillance project. Ships broadcast their position over AIS, but a ship that switches it off disappears from the map. UFUK compares AIS tracks with Sentinel-1 radar images and looks for ships that appear on radar but not on AIS.
 
@@ -33,7 +33,7 @@ The interface, console output and code comments are in Turkish.
 | 4 | Matching radar detections with AIS | Done |
 | 5 | Behaviour anomalies and a 0-100 risk score | Done |
 | 6 | Local assistant that shows its evidence | Done |
-| 7 | C++ speed-up, ONNX/TensorRT, demo video | C++ done, the rest in progress |
+| 7 | C++ speed-up, ONNX/TensorRT, demo video | Demo video left |
 
 ## How it works
 
@@ -86,6 +86,18 @@ All 1,682 events are identical. The time to convert messages into columns for C+
 | OSSDD, VH | SSDD only | 87.7% | 79.8% |
 | OSSDD, VH | trained further on OSSDD | 92.1% | 90.1% |
 
+**Detector speed** (RTX 4060 Laptop GPU, one 640 x 640 image, model time only)
+
+| Runtime | Time per image | mAP50 | mAP50-95 |
+|---|---|---|---|
+| PyTorch, CPU | 83.9 ms | 0.986 | 0.733 |
+| ONNX Runtime, CPU | 74.6 ms | 0.986 | 0.734 |
+| PyTorch, GPU | 10.5 ms | 0.986 | 0.733 |
+| PyTorch FP16, GPU | 9.9 ms | 0.986 | 0.729 |
+| TensorRT, GPU | **3.6 ms** | 0.986 | 0.734 |
+
+TensorRT is about 2.9 times faster than PyTorch on the same GPU, with the same accuracy on the SSDD test split. Scene scanning still runs on PyTorch.
+
 **Real Sentinel-1 scenes**
 
 Settings were chosen on two North Sea scenes. They were then locked, and the Kattegat scene was run once.
@@ -115,7 +127,7 @@ Settings were chosen on two North Sea scenes. They were then locked, and the Kat
 
 The last column is the honest estimate for a trick nobody has thought of yet. It is much lower. The Transformer was redesigned once after its first version did badly on this same day, so these numbers may be slightly optimistic.
 
-**Assistant.** 44 of 50 questions were answered correctly in each of two different question sets, with a median time of 2.6 seconds. No answer accused a ship. In the second set it fell for 2 of 10 trap questions: it guessed where a ship would be tomorrow, and gave today's score when asked about last week. Both kinds are now blocked by code.
+**Assistant.** It was tested on three sets of 50 questions and fixed after each one: 44, 44 and 46 correct, with a median time of 2.6 seconds. No answer accused a ship. In the second set it fell for 2 of 10 trap questions: it guessed where a ship would be tomorrow, and gave today's score when asked about last week. Both kinds are now blocked by code, and the third set had no trap failures. In that set the model twice made up a ship length (145 m for a 42 m ship). The evidence check caught both, so they were never shown.
 
 ## Known limits
 
