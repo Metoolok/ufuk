@@ -110,7 +110,7 @@ class Records:
                 return [f"{who}: risk puanı {points}"] + [
                     f"{who}, {clock(r['t'])}, {r['kind']}: {r['text']}" for r in heavy
                 ]
-        return [f"{who}: risk puanı 0, kayıtlarda olağan dışı bir olay yok"]
+        return [f"{who}: risk puanı 0, risk kurallarına takılan bir olay yok"]
 
     def riskli_gemiler(self, adet=5):
         rows = self.risks()
