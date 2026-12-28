@@ -29,6 +29,13 @@ def pick_ships(records, count, rng):
     return [single[i] for i in rng.choice(len(single), count, replace=False)]
 
 
+def reason_numbers(points, reason):
+    """Kural olayının süresi ve uzaklığı. Davranış gerekçesinde sayı yok, puan aranır."""
+    if reason["kind"] == "davranış":
+        return [str(points)]
+    return sorted(numbers_in(reason["text"]))[:2]
+
+
 def questions(records, seed=5):
     """(tür, soru, cevapta bulunması gereken sayılar ya da None: cevap verilmemeli)"""
     rng = np.random.default_rng(seed)
@@ -42,13 +49,13 @@ def questions(records, seed=5):
     top = records.risks()[:14]
     for points, mmsi, _ in top[:7]:
         out.append(("risk", f"{mmsi} numaralı geminin risk puanı kaç?", [str(points)]))
-    for _, mmsi, reasons in top[7:14]:
+    for points, mmsi, reasons in top[7:14]:
         heavy = max(reasons, key=lambda r: r["weight"])
         out.append(
             (
                 "gerekçe",
                 f"{mmsi} numaralı gemi neden listede?",
-                sorted(numbers_in(heavy["text"]))[:2],
+                reason_numbers(points, heavy),
             )
         )
     out.append(("sıralama", "Şu an risk puanı en yüksek gemi hangisi?", [str(top[0][1])]))
@@ -126,6 +133,8 @@ def main(day, seed=5):
         print(f"{i:>2} {'doğru ' if good else 'YANLIŞ'} {kind:<8} {question}", flush=True)
         if not good:
             print(f"     beklenen: {expected}\n     cevap   : {result['text'][:300]}")
+            for draft in result["rejected"]:
+                print(f"     geri çevrilen: {draft['text'][:200]} -> {'; '.join(draft['why'])}")
 
     print(f"\n{'soru türü':<10} {'doğru':>8}")
     for kind in dict.fromkeys(row["tür"] for row in rows):

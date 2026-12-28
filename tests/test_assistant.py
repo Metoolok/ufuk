@@ -113,3 +113,21 @@ def test_other_hour_than_asked_is_refused(day):
     chat = script(wrong, right, say("Çevresinde 1 gemi vardı [K1]."))
     result = answer("Saat 10:00 civarında 5 km içinde kaç gemi vardı?", day, None, chat)
     assert result["checked"] and "10:00" in result["facts"][0]["text"]
+
+
+def test_other_days_are_not_answered(day):
+    for text in ("Gemi yarın nerede olacak?", "Dün neredeydi?", "Geçen haftaki puanı kaçtı?"):
+        result = answer(text, day, 111000111, script())
+        assert result["text"].startswith(NOTHING) and "2025-02-10" in result["text"]
+
+
+def test_guess_about_the_future_is_refused(day):
+    guess = say("Risk puanı 25, gemi burada kalacak [K1].")
+    chat = script(call("gemi_riski", mmsi=111000111), guess, guess)
+    result = answer("Durumu ne?", day, 111000111, chat)
+    assert not result["checked"] and len(result["rejected"]) == 2
+
+
+def test_missing_citation_is_added(day):
+    chat = script(call("gemi_bilgisi", mmsi=111000111), say("Boyu 120 m."))
+    assert answer("Boyu?", day, 111000111, chat)["text"] == "Boyu 120 m. [K1]"
