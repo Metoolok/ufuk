@@ -105,3 +105,11 @@ def test_checks():
 def test_bad_tool_calls_do_not_crash(day):
     chat = script(call("olmayan"), call("gemi_riski", mmsi="abc"), call("gemi_riski"), say(NOTHING))
     assert answer("Ne var?", day, None, chat)["checked"]
+
+
+def test_other_hour_than_asked_is_refused(day):
+    wrong = call("yakindaki_gemiler", mmsi=111000111, saat="20:00", km=5)
+    right = call("yakindaki_gemiler", mmsi=111000111, saat="10:00", km=5)
+    chat = script(wrong, right, say("Çevresinde 1 gemi vardı [K1]."))
+    result = answer("Saat 10:00 civarında 5 km içinde kaç gemi vardı?", day, None, chat)
+    assert result["checked"] and "10:00" in result["facts"][0]["text"]

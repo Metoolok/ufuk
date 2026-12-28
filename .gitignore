@@ -11,3 +11,8 @@ runs/
 *.part
 *.pt
 guncelle.py
+build/
+*.pyd
+
+build/
+*.pyd

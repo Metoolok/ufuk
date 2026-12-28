@@ -71,24 +71,21 @@ def silences(moves, habits, coast):
     here = with_habits(gaps, habits).select(good).to_series()
     start = gaps.select(pl.col("lat0").alias("lat"), pl.col("lon0").alias("lon"))
     there = with_habits(start, habits).select(good).to_series()
-    return table(
-        [
-            (
-                m,
-                None,
-                "sessizlik",
-                a,
-                b,
-                la,
-                lo,
-                g / 60,
-                f"{g / 60:.0f} dk sustu, {k:.0f} km gitti",
-            )
-            for m, a, b, la, lo, g, k in gaps.filter(here & there)
-            .select("mmsi", "ts0", "ts", "lat0", "lon0", "gap", "km")
-            .iter_rows()
-        ]
-    )
+    rows = []
+    fields = ("mmsi", "ts0", "ts", "lat0", "lon0", "gap", "km", "knots", "sog0")
+    for m, a, b, la, lo, gap, km, knots, before in (
+        gaps.filter(here & there).select(fields).iter_rows()
+    ):
+        minutes = gap / 60
+        text = f"{minutes:.0f} dk sustu, {km:.0f} km ötede yeniden duyuldu"
+        # Yoluna devam ettiyse iki nokta arası hızı eskisine yakındır. Çok düşükse arada başka
+        # yere gidip dönmüştür: liman ya da bizim duyamadığımız bir yer olabilir, az puan alır.
+        straight = min(knots / before / 0.5, 1)
+        if straight < 1:
+            text += ", arada nereye gittiği bilinmiyor"
+        value = min(minutes, WEIGHTS["sessizlik"][1]) * max(straight, 0.2)
+        rows.append((m, None, "sessizlik", a, b, la, lo, value, text))
+    return table(rows)
 
 
 def places(track):

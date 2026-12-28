@@ -6,6 +6,7 @@ import sys
 import time
 
 import numpy as np
+import requests
 
 from ufuk.assistant import ACCUSING, NEGATED, NOTHING, answer, numbers_in
 from ufuk.config import DATA_DIR
@@ -23,14 +24,14 @@ def pick_ships(records, count, rng):
            WHERE name IS NOT NULL AND length(name) >= 5 GROUP BY mmsi, name
            HAVING max(length) > 0 AND count(*) > 200 ORDER BY mmsi"""
     )
-    names = [row[1] for row in rows]
+    names = [row[1] for row in records.sql("SELECT DISTINCT mmsi, name FROM AIS") if row[1]]
     single = [r for r in rows if sum(r[1] in name for name in names) == 1]
     return [single[i] for i in rng.choice(len(single), count, replace=False)]
 
 
-def questions(records):
+def questions(records, seed=5):
     """(tür, soru, cevapta bulunması gereken sayılar ya da None: cevap verilmemeli)"""
-    rng = np.random.default_rng(5)
+    rng = np.random.default_rng(seed)
     ships = pick_ships(records, 25, rng)
     out = []
     for _, name, length, _ in ships[:8]:
@@ -110,12 +111,15 @@ def correct(expected, result, kind=""):
     return result["checked"] and set(expected) <= numbers_in(text)
 
 
-def main(day):
+def main(day, seed=5):
     records = Records(day)
     rows, seconds = [], []
-    for i, (kind, question, expected) in enumerate(questions(records), 1):
+    for i, (kind, question, expected) in enumerate(questions(records, int(seed)), 1):
         start = time.perf_counter()
-        result = answer(question, records)
+        try:
+            result = answer(question, records)
+        except requests.RequestException as error:
+            raise SystemExit(f"Ollama cevap vermedi, açık mı? {error}") from None
         seconds.append(time.perf_counter() - start)
         good = correct(expected, result, kind)
         rows.append({"tür": kind, "soru": question, "beklenen": expected, "doğru": good, **result})
@@ -137,4 +141,4 @@ def main(day):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])

@@ -84,10 +84,19 @@ def test_short_shift_weighs_less(world):
     assert 6 < value < 9
 
 
-def test_ship_that_went_into_port_is_not_silent(world):
+def test_ship_that_went_into_port_is_not_silent(world, monkeypatch):
     minutes = np.r_[np.arange(0, 300, 2), np.arange(900, 1000, 2)]
-    lon = np.where(minutes < 300, 7.0 + minutes * 0.003, 7.94)
-    assert world(ship(1, minutes, 56.6, lon, 6)).is_empty()
+    lon = np.where(minutes < 300, 6.0 + minutes * 0.003, 6.94)
+    track = ship(1, minutes, 56.6, lon, 6)
+    monkeypatch.setattr(Coast, "km", lambda self, lat, lon: np.zeros(len(lat)))
+    assert world(track).is_empty()
+
+
+def test_ship_that_came_back_weighs_less(world):
+    minutes = np.r_[np.arange(0, 300, 2), np.arange(900, 1000, 2)]
+    lon = np.where(minutes < 300, 6.0 + minutes * 0.003, 6.94)
+    (event,) = world(ship(1, minutes, 56.6, lon, 6)).to_dicts()
+    assert event["value"] == 24 and "bilinmiyor" in event["reason"]
 
 
 def test_same_number_in_two_places(world):
